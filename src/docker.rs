@@ -210,7 +210,7 @@ mp_limitteams 2
 mp_timelimit 30
 mp_freezetime 3
 mp_roundtime 3
-mp_buytime 0.5
+mp_buytime 1
 sv_allowupload 0
 sv_allowdownload 0
 "#

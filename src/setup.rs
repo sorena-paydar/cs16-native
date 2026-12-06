@@ -46,6 +46,7 @@ pub fn setup(from_source: bool) -> Result<()> {
     } else if !engine_dir().join("xash3d").exists() {
         fetch_prebuilt()?;
     }
+    fix_engine_brotli()?;
     link_game_data()?;
     write_userdata()?;
     say("Setup complete. The native engine lives in engine/, your settings in userdata/.");
@@ -75,6 +76,37 @@ fn fetch_prebuilt() -> Result<()> {
     let result = run("ditto", &[payload.to_str().unwrap(), engine_dir().to_str().unwrap()]);
     let _ = run("hdiutil", &["detach", mnt.to_str().unwrap()]);
     result?;
+    Ok(())
+}
+
+/// The prebuilt engine's libfreetype.6.dylib links @loader_path/libbrotlidec,
+/// but the v1.3 payload doesn't ship the brotli dylibs. dlopen of
+/// cl_dlls/menu_arm64.dylib then fails and the engine silently falls back to
+/// the plain libmenu.dylib — no graphical team/class/buy menus, no MenuFactory.
+/// Copy brotli in from Homebrew and point it at itself with @loader_path.
+fn fix_engine_brotli() -> Result<()> {
+    let dest = engine_dir();
+    let dec = dest.join("libbrotlidec.1.dylib");
+    let common = dest.join("libbrotlicommon.1.dylib");
+    if dec.exists() && common.exists() {
+        return Ok(());
+    }
+    let brew = Path::new("/opt/homebrew/opt/brotli/lib");
+    if !brew.exists() {
+        say("Installing brotli with Homebrew (the engine's freetype needs it)...");
+        run("brew", &["install", "brotli"])?;
+    }
+    for name in ["libbrotlidec.1.dylib", "libbrotlicommon.1.dylib"] {
+        run("cp", &[brew.join(name).to_str().unwrap(), dest.join(name).to_str().unwrap()])?;
+    }
+    run("install_name_tool", &[
+        "-id", "@loader_path/libbrotlidec.1.dylib",
+        "-change", "@rpath/libbrotlicommon.1.dylib", "@loader_path/libbrotlicommon.1.dylib",
+        "-change", "/opt/homebrew/opt/brotli/lib/libbrotlicommon.1.dylib", "@loader_path/libbrotlicommon.1.dylib",
+        dec.to_str().unwrap(),
+    ])?;
+    run("install_name_tool", &["-id", "@loader_path/libbrotlicommon.1.dylib", common.to_str().unwrap()])?;
+    run("codesign", &["-fs", "-", dec.to_str().unwrap(), common.to_str().unwrap()])?;
     Ok(())
 }
 
@@ -129,6 +161,8 @@ fn link_game_data() -> Result<()> {
 /// In-game defaults, executed on every launch; config.cfg stays the player's own.
 pub const USERCONFIG: &str = r#"// cs16-native defaults (edit freely; runs on every launch)
 bind "F1" "toggleconsole"
+// VGUI-style menus (the graphical buy menu)
+setinfo _vgui_menus 1
 // static CS16Client crosshair
 xhair_enable "1"
 xhair_dynamic_scale "0"
