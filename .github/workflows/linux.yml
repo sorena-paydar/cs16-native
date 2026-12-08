@@ -1,0 +1,24 @@
+name: Linux build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: linux/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CS16-linux-${{ matrix.runner }}
+          path: dist/CS16-linux-*.tar.gz
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" dist/CS16-linux-*.tar.gz --clobber

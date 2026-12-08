@@ -1,4 +1,4 @@
-# cs16-macos-rust — Counter-Strike 1.6, native on macOS
+# cs16-native — Counter-Strike 1.6, native on macOS
 
 Counter-Strike 1.6 running natively on Apple Silicon — no Rosetta, no Wine —
 with a Rust launcher (the `cs16-native` command) that installs the engine,
