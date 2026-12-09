@@ -1,10 +1,11 @@
-# cs16-native — Counter-Strike 1.6, native on macOS
+# cs16-native — Counter-Strike 1.6, native on macOS and Linux
 
-Counter-Strike 1.6 running natively on Apple Silicon — no Rosetta, no Wine —
-with a Rust launcher (the `cs16-native` command) that installs the engine,
-hosts multiplayer lobbies as Docker dedicated servers, and starts the game.
-Just playing? Grab **CS16.dmg** from
-[Releases](../../releases) — no repo, Homebrew or Docker needed.
+Counter-Strike 1.6 running natively on Apple Silicon and on Linux (amd64 and
+arm64) — no Rosetta, no Wine — with a Rust launcher (the `cs16-native`
+command, macOS) that installs the engine, hosts multiplayer lobbies as Docker
+dedicated servers, and starts the game.
+Just playing? Grab **CS16.dmg** (Mac) or **CS16-linux-\*-with-data.tar.gz**
+(Linux) from [Releases](../../releases) — no repo, Homebrew or Docker needed.
 
 The engine and client it installs are GPL projects, credited below.
 
@@ -65,7 +66,8 @@ browser players fight on the same server.
 ## Layout
 
 ```
-src/        the Rust launcher
+src/        the Rust launcher (macOS)
+linux/      Docker build of the Linux player: Dockerfile, build.sh, cs16.sh launcher
 vendor/     the downloaded engine release (and sources, with --source) (gitignored)
 engine/     built arm64 engine + game libs, with symlinks into ../game (gitignored)
 userdata/   everything the game writes: config.cfg, screenshots (gitignored)
@@ -103,12 +105,53 @@ copied from a PC, Mac or USB stick).
 Either way the app is just the player side; hosting lobbies needs this repo
 and Docker.
 
+## Linux
+
+The Linux build is the same pinned Xash3D FWGS + CS16Client, compiled for
+Linux **amd64** and **arm64** (SDL3 bundled, Ubuntu 22.04 baseline). It lives in
+`linux/` and does not touch the Rust launcher, which stays macOS-only; hosting
+lobbies is Docker-based and already runs on Linux.
+
+Releases carry two kinds of tarball per architecture:
+
+| File | Contains |
+|---|---|
+| `CS16-linux-<arch>-with-data.tar.gz` (~280 MB) | engine **plus your Valve game files** — nothing to import. Private sharing only, like the default DMG |
+| `CS16-linux-<arch>.tar.gz` (~30 MB) | engine only, no Valve data — imports `valve/` + `cstrike/` on first run |
+
+```sh
+tar xzf CS16-linux-amd64-with-data.tar.gz
+./CS16/cs16.sh                              # opens at the main menu
+./CS16/cs16.sh +connect <host-ip>:<port>    # or straight into a server
+```
+
+Settings, imported data and downloaded maps live in `~/.local/share/CS16`.
+The engine-only build finds a Steam install of Counter-Strike automatically,
+or take a Half-Life folder from any PC: `CS16_GAME_DATA=/path ./CS16/cs16.sh`
+(a zenity/kdialog or terminal prompt shows up if nothing is found). Needs a
+desktop with OpenGL (X11 or Wayland).
+
+Build it yourself (needs Docker; a native build takes ~20 min, a cross-arch one
+~35 min under emulation):
+
+```sh
+linux/build.sh                          # this machine's architecture
+linux/build.sh linux/amd64 linux/arm64  # both
+linux/package-with-data.sh              # bake ../game in -> *-with-data.tar.gz
+```
+
+Outputs land in `dist/`. `.github/workflows/linux.yml` builds both
+architectures in CI (manual run, or on a `v*` tag, which also attaches the
+engine-only tarballs to the release). The Linux build has been verified to
+start and load the game code in a clean container; on-screen rendering on real
+hardware is the part to confirm on your machine.
+
 ## Game data
 
 The tooling expects your own Counter-Strike files in `../game` next to this
 folder — the `valve/` and `cstrike/` directories from any Counter-Strike
 install (Steam on this Mac, or copied from a PC). They are never committed to
-this repo; the default DMG bakes them in (which is why the repo stays
+this repo; the default DMG and the Linux `-with-data` tarballs bake them in (which is why the repo stays
 private), while the `--public` DMG ships none and asks for them itself on
 first launch.
 
